@@ -1,0 +1,41 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "perbene"
+version = "0.2.0"
+description = "Find local service businesses, see their real free times and book them from your own app or agent."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Perbene (DAHO)", email = "hello@perbene.ai" }]
+requires-python = ">=3.10"
+dependencies = []
+keywords = ["booking", "appointments", "local business", "ai agents", "mcp", "tool use", "scheduling"]
+classifiers = [
+  "Framework :: AsyncIO",
+  "Programming Language :: Python :: 3",
+  "Operating System :: OS Independent",
+  "Intended Audience :: Developers",
+  "Topic :: Office/Business :: Scheduling",
+  "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/dahoai/perbene-sdk"
+Documentation = "https://github.com/dahoai/perbene-sdk/tree/main/python#readme"
+Source = "https://github.com/dahoai/perbene-sdk"
+Issues = "https://github.com/dahoai/perbene-sdk/issues"
+Changelog = "https://github.com/dahoai/perbene-sdk/blob/main/CHANGELOG.md"
+Ranking = "https://perbene.ai/ranking"
+Privacy = "https://perbene.ai/privacy"
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["perbene"]
+
+[tool.hatch.build.targets.sdist]
+include = ["perbene", "tests", "README.md", "LICENSE"]

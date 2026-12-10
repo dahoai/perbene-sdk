@@ -1,0 +1,49 @@
+{
+  "name": "perbene",
+  "version": "0.2.0",
+  "description": "Find local service businesses, see their real free times and book them from your own app or agent.",
+  "type": "module",
+  "main": "./index.js",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "keywords": [
+    "booking",
+    "appointments",
+    "local business",
+    "ai agents",
+    "mcp",
+    "tool use",
+    "scheduling",
+    "openai",
+    "anthropic"
+  ],
+  "homepage": "https://github.com/dahoai/perbene-sdk#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dahoai/perbene-sdk.git",
+    "directory": "js"
+  },
+  "bugs": {
+    "url": "https://github.com/dahoai/perbene-sdk/issues"
+  },
+  "author": "Perbene (DAHO) <hello@perbene.ai>",
+  "license": "MIT",
+  "sideEffects": false
+}
