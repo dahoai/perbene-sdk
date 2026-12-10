@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "perbene"
-version = "0.2.0"
+version = "0.3.0"
 description = "Find local service businesses, see their real free times and book them from your own app or agent."
 readme = "README.md"
 license = "MIT"

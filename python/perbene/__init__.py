@@ -1,19 +1,19 @@
 """Perbene: find local service businesses, see their real free times and book them, from your own app.
 
-A thin client for Perbene's public directory (https://github.com/dahoai/perbene-sdk): one JSON-RPC endpoint, no
-dependencies, a key optional. Every tool the directory has is a method here; `tools()` and `call()` hand them to
+A thin client for Perbene's public directory API (https://github.com/dahoai/perbene-sdk): plain REST at
+https://api.perbene.ai/directory/v1, no dependencies, a key optional. Every tool the directory has is a method here; `tools()` and `call()` hand them to
 your own model's function calling. `Perbene(test=True)` talks to test mode: made-up businesses, nothing sent.
 """
 from __future__ import annotations
 
 import asyncio
 import http.client
-import itertools
 import json
 import os
 import socket
 import urllib.error
 import urllib.request
+import urllib.parse
 import uuid
 from typing import Any, Optional
 
@@ -22,18 +22,27 @@ from .types import (
     QuoteResult, Refusal, RefusalReason, Service, Times, TimesResult,
 )
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 __all__ = ["Perbene", "AsyncPerbene", "PerbeneError", "TOOL_NAMES", "DEFAULT_URL", "TEST_URL", "__version__",
            "Answer", "Booking", "BookingResult", "Business", "BusinessRow", "Contact", "FindResult", "Order",
            "OrderResult", "Product", "Quote", "QuoteResult", "Refusal", "RefusalReason", "Service", "Times",
            "TimesResult"]
 
-DEFAULT_URL = "https://api.perbene.ai/directory/mcp"
-TEST_URL = "https://api.perbene.ai/directory/mcp/test"
-# The directory's tools, one method each. tests/test_perbene_packages.py in the Perbene repo checks this list and
-# every method's arguments against the server.
-TOOL_NAMES = ("find_businesses", "get_business", "ask_business", "contact_business", "business_times",
-              "book_business", "quote_order", "place_order")
+DEFAULT_URL = "https://api.perbene.ai/directory/v1"
+TEST_URL = "https://api.perbene.ai/directory/v1/test"
+# The directory's tools, one method each, and the REST route each one is. tests/test_perbene_packages.py in the
+# Perbene repo checks the names, every method's arguments and every route against the server.
+ROUTES = {
+    "find_businesses": ("GET", "/businesses"),
+    "get_business": ("GET", "/businesses/{slug}"),
+    "ask_business": ("POST", "/businesses/{slug}/ask"),
+    "contact_business": ("POST", "/businesses/{slug}/contact"),
+    "business_times": ("GET", "/businesses/{slug}/times"),
+    "book_business": ("POST", "/businesses/{slug}/bookings"),
+    "quote_order": ("POST", "/businesses/{slug}/quotes"),
+    "place_order": ("POST", "/businesses/{slug}/orders"),
+}
+TOOL_NAMES = tuple(ROUTES)
 # Calls that do something for the person. Each is sent with an idempotency key (yours, or a fresh UUID), so
 # sending it again with error.idempotency_key returns the first answer instead of acting twice.
 _ACTS = frozenset({"contact_business", "book_business", "place_order"})
@@ -44,18 +53,18 @@ class PerbeneError(Exception):
     """A call that didn't give a result.
 
     `code` is what to branch on: the directory's own code ("business_not_found", "invalid_argument",
-    "rate_limited", "maybe_done"... the README lists them all), or "invalid_api_key", "timeout", "network",
-    "http_error" or "rpc_error" when the call didn't get that far. `retry_after` is seconds to wait, when known.
+    "rate_limited", "maybe_done"... the README lists them all), or "invalid_api_key", "unknown_tool", "timeout",
+    "network" or "http_error" when the call didn't get that far. `retry_after` is seconds to wait, when known.
     `maybe_done` is True when an action (book_business, contact_business, place_order) may have gone through:
     send it again with `idempotency_key=error.idempotency_key` and you get its first answer, never a second
-    booking. `kind` is the older, coarser grouping (tool, rate_limited, rpc, http, timeout, network).
+    booking. `kind` is the older, coarser grouping (tool, rate_limited, http, timeout, network).
     """
 
     def __init__(self, message: str, *, kind: str, code: Optional[str] = None, status: Optional[int] = None,
                  retry_after: Optional[int] = None, maybe_done: bool = False, idempotency_key: Optional[str] = None):
         super().__init__(message)
         self.kind, self.status, self.retry_after, self.maybe_done = kind, status, retry_after, maybe_done
-        self.code = code or {"tool": "tool_error", "rpc": "rpc_error", "http": "http_error"}.get(kind, kind)
+        self.code = code or {"tool": "tool_error", "http": "http_error"}.get(kind, kind)
         self.idempotency_key = idempotency_key
 
 
@@ -64,14 +73,6 @@ def _seconds(value: Any) -> Optional[int]:
         return max(0, int(float(value)))
     except (TypeError, ValueError):
         return None
-
-
-def _rpc_error(body: Any) -> bool:
-    """A JSON-RPC error from the directory itself, not an HTTP error page that happens to be JSON."""
-    if not isinstance(body, dict) or body.get("jsonrpc") != "2.0":
-        return False
-    error = body.get("error")
-    return isinstance(error, dict) and isinstance(error.get("code"), int) and bool(error.get("message"))
 
 
 def _payload(text: str) -> Any:
@@ -88,19 +89,10 @@ def _arguments(name: str, arguments: Optional[dict]) -> dict:
     return out
 
 
-def _result(name: str, result: dict, key: Optional[str]) -> Any:
-    """A tool's answer: its structured result, or its words; an error result raises with its code."""
-    text = "".join(block.get("text", "") for block in result.get("content") or []
-                   if isinstance(block, dict) and block.get("type") == "text")
-    structured = result.get("structuredContent")
-    if result.get("isError"):
-        error = structured.get("error") if isinstance(structured, dict) else None
-        error = error if isinstance(error, dict) else {}
-        code = str(error.get("code") or "tool_error")
-        raise PerbeneError(text or str(error.get("message") or "The tool failed."), kind="tool", code=code,
-                           retry_after=_seconds(error.get("retry_after")), maybe_done=code == "maybe_done",
-                           idempotency_key=key)
-    return structured if isinstance(structured, dict) else _payload(text)
+def _error(data: Any) -> dict:
+    """The {"error": {...}} of an answer, or {}."""
+    error = data.get("error") if isinstance(data, dict) else None
+    return error if isinstance(error, dict) else {}
 
 
 class Perbene:
@@ -117,23 +109,29 @@ class Perbene:
 
     def __init__(self, base_url: Optional[str] = None, *, test: bool = False, api_key: Optional[str] = None,
                  timeout: float = 30.0):
-        self.base_url = base_url or (TEST_URL if test else DEFAULT_URL)
+        base_url = (base_url or (TEST_URL if test else DEFAULT_URL)).rstrip("/")
+        # 0.2 spoke JSON-RPC to /directory/mcp; the same address now means the same directory over REST.
+        self.base_url = base_url.replace("/directory/mcp", "/directory/v1")
         self.api_key = api_key if api_key is not None else os.environ.get("PERBENE_API_KEY") or None
         self.timeout = timeout
-        self._ids = itertools.count(1)
 
     def __repr__(self) -> str:  # never the key
         return f"Perbene({self.base_url!r}, api_key={'set' if self.api_key else None})"
 
     # ── the raw calls ─────────────────────────────────────────────────────────────────────────────────
 
-    def _rpc(self, method: str, params: dict, *, acts: bool = False, key: Optional[str] = None) -> dict:
-        body = json.dumps({"jsonrpc": "2.0", "id": next(self._ids), "method": method, "params": params}).encode()
-        headers = {"Content-Type": "application/json", "Accept": "application/json",
-                   "User-Agent": f"perbene-py/{__version__}"}
+    def _http(self, method: str, path: str, *, query: Optional[dict] = None, body: Optional[dict] = None,
+              acts: bool = False, key: Optional[str] = None) -> Any:
+        url = self.base_url + path + ("?" + urllib.parse.urlencode(query) if query else "")
+        headers = {"Accept": "application/json", "User-Agent": f"perbene-py/{__version__}"}
+        data = None
+        if body is not None:
+            data, headers["Content-Type"] = json.dumps(body).encode(), "application/json"
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
-        request = urllib.request.Request(self.base_url, data=body, method="POST", headers=headers)
+        if key:
+            headers["Idempotency-Key"] = key
+        request = urllib.request.Request(url, data=data, method=method, headers=headers)
         unsure = (" It may have gone through: send it again with the same idempotency_key to get its answer."
                   if acts else "")
 
@@ -143,23 +141,25 @@ class Perbene:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
                 raw = response.read()
         except urllib.error.HTTPError as exc:
-            data = _payload(exc.read().decode("utf-8", "replace"))
-            error = data.get("error") if isinstance(data, dict) else None
+            data_ = _payload(exc.read().decode("utf-8", "replace"))
+            error = _error(data_)
+            code, said = error.get("code"), str(error.get("message") or "")
+            after = _seconds(exc.headers.get("Retry-After")) if exc.headers else None
+            if after is None:
+                after = _seconds(error.get("retry_after", error.get("retry-after")))
             if exc.code == 429:
-                after = _seconds(exc.headers.get("Retry-After")) if exc.headers else None
-                if after is None and isinstance(error, dict):
-                    after = _seconds(error.get("retry-after"))
                 after = 60 if after is None else after
-                said = str(error["message"]) if _rpc_error(data) else f"Too many requests: wait {after} seconds."
-                raise fail(said, "rate_limited", status=429, retry_after=after) from None
+                kind = "tool" if code == "rate_limited" else "rate_limited"
+                raise fail(said or f"Too many requests: wait {after} seconds.", kind, code="rate_limited",
+                           status=429, retry_after=after) from None
             if exc.code == 401:
-                said = str(error["message"]) if _rpc_error(data) else "That API key is wrong or revoked."
-                raise fail(said, "http", code="invalid_api_key", status=401) from None
-            if _rpc_error(data):
-                raise fail(str(error["message"]), "rpc", status=exc.code) from None
-            said = f": {error['message']}" if isinstance(error, dict) and error.get("message") else ""
-            raise fail(f"Perbene answered HTTP {exc.code}{said}.{unsure}", "http", status=exc.code,
-                       maybe_done=acts and exc.code >= 500) from None
+                raise fail(said or "That API key is wrong or revoked.", "http", code="invalid_api_key",
+                           status=401) from None
+            if code:  # the directory's own answer, with its code
+                raise fail(said or "The call failed.", "tool", code=str(code), status=exc.code, retry_after=after,
+                           maybe_done=code == "maybe_done") from None
+            raise fail(f"Perbene answered HTTP {exc.code}{': ' + said if said else ''}.{unsure}", "http",
+                       status=exc.code, maybe_done=acts and exc.code >= 500) from None
         except (TimeoutError, socket.timeout):
             raise fail(f"No answer within {self.timeout:g} seconds.{unsure}", "timeout", maybe_done=acts) from None
         except urllib.error.URLError as exc:
@@ -169,25 +169,29 @@ class Perbene:
             raise fail(f"Couldn't reach Perbene: {exc.reason}.{unsure}", "network", maybe_done=acts) from None
         except (OSError, http.client.HTTPException) as exc:  # the connection dropped while reading the answer
             raise fail(f"The connection to Perbene broke: {exc!r}.{unsure}", "network", maybe_done=acts) from None
-        message = _payload(raw.decode("utf-8", "replace"))
-        if not isinstance(message, dict):
+        answer = _payload(raw.decode("utf-8", "replace"))
+        if not isinstance(answer, dict):
             raise fail("Perbene's answer wasn't JSON.", "http", status=200)
-        if _rpc_error(message):
-            raise fail(str(message["error"]["message"]), "rpc")
-        return message.get("result") or {}
+        return answer
 
     def call(self, name: str, arguments: Optional[dict] = None) -> Any:
         """Run one tool by name, as a model's function call names it."""
+        if name not in ROUTES:
+            raise PerbeneError(f"Unknown tool {name}.", kind="tool", code="unknown_tool")
         args = _arguments(name, arguments)
-        key = args.get("idempotency_key")
-        result = self._rpc("tools/call", {"name": name, "arguments": args}, acts=name in _ACTS, key=key)
-        return _result(name, result, key)
+        key = args.pop("idempotency_key", None)
+        method, path = ROUTES[name]
+        if "{slug}" in path:
+            path = path.replace("{slug}", urllib.parse.quote(str(args.pop("slug", "")), safe=""))
+        if method == "GET":
+            return self._http(method, path, query={k: str(v) for k, v in args.items()})
+        return self._http(method, path, body=args, acts=name in _ACTS, key=key)
 
     def tools(self, format: str = "mcp") -> list[dict]:
         """The directory's tools, read live: "mcp" as served, or ready for "openai" or "anthropic" tool use."""
         if format not in _FORMATS:
             raise ValueError(f"format is one of {', '.join(_FORMATS)}")
-        tools = self._rpc("tools/list", {}).get("tools") or []
+        tools = self._http("GET", "/tools").get("tools") or []
         if format == "openai":
             return [{"type": "function", "function": {"name": t["name"], "description": t.get("description", ""),
                                                        "parameters": t.get("inputSchema") or {"type": "object"}}}

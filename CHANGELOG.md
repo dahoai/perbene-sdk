@@ -3,6 +3,15 @@
 Both packages, `perbene` on PyPI and `perbene` on npm, share one version number. Within a major version, results
 and error codes only gain fields and values; nothing is removed or renamed.
 
+## 0.3.0 (2026-12-10)
+
+- **REST underneath.** Both packages now call the REST API at `https://api.perbene.ai/directory/v1` (test mode:
+  `.../directory/v1/test`) instead of JSON-RPC to `/directory/mcp`. Methods, arguments, results and error codes
+  are unchanged; errors now also carry the HTTP `status` the API answered. A `base_url` / `baseUrl` still set to
+  `.../directory/mcp` is read as `.../directory/v1`.
+- `call()` with a tool name that doesn't exist fails at once with `unknown_tool`, without a request.
+- `rpc_error` is no longer raised (there is no JSON-RPC left to fail).
+
 ## 0.2.0 (2026-12-10)
 
 - **Test mode.** `Perbene(test=True)` / `new Perbene({ test: true })` uses

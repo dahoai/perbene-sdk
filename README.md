@@ -20,12 +20,13 @@ held = pb.book_business("sandbox-hair-studio", "sandbox-cut", times["times"][0],
 print(held["next"])
 ```
 
-No account needed, and neither package has dependencies. Both call one public endpoint,
-`https://api.perbene.ai/directory/mcp`, which is also an MCP server if your agent speaks MCP.
+No account needed, and neither package has dependencies. Both call Perbene's public REST API,
+`https://api.perbene.ai/directory/v1` ([below](#rest-api), for any other language). The same directory is an MCP
+server at `https://api.perbene.ai/directory/mcp`, if your agent speaks MCP.
 
 ## Test mode
 
-`Perbene(test=True)` in Python and `new Perbene({ test: true })` in Node talk to `https://api.perbene.ai/directory/mcp/test`: the same tools, arguments, results and
+`Perbene(test=True)` in Python and `new Perbene({ test: true })` in Node talk to `https://api.perbene.ai/directory/v1/test`: the same tools, arguments, results and
 errors, on three made-up businesses. Nothing is stored, texted or charged, so you can run the whole flow in your
 tests.
 
@@ -63,8 +64,17 @@ revoked.
 
 ## REST API
 
-The same tools as plain REST, for any HTTP client (the n8n node uses it). Base `https://api.perbene.ai/directory/v1`,
-or `.../directory/v1/test` for test mode; the same key header, limits and results.
+What the packages call, and what any HTTP client in any language can call the same way (the n8n node does too).
+Base `https://api.perbene.ai/directory/v1`, or `.../directory/v1/test` for test mode; the same results as the
+packages.
+
+```bash
+curl 'https://api.perbene.ai/directory/v1/test/businesses/sandbox-hair-studio/times?service_id=sandbox-cut'
+
+curl https://api.perbene.ai/directory/v1/test/businesses/sandbox-hair-studio/bookings \
+  -H 'Content-Type: application/json' -H "Idempotency-Key: $(uuidgen)" \
+  -d '{"service_id": "sandbox-cut", "start": "<a time from above>", "name": "Ana Silva", "phone": "+14165550100"}'
+```
 
 | Tool | Request |
 |---|---|
@@ -82,36 +92,9 @@ normal result with `reason`). An error is `{"error": {"code", "message"}}` with 
 or `invalid_code`, 401 `invalid_api_key`, 404 `business_not_found` or `service_not_found`, 409
 `idempotency_conflict` or `in_progress`, 429 `rate_limited` (with `Retry-After`), 500 `maybe_done` or
 `internal_error`, 503 `unavailable`, 504 `no_answer`. Send `Idempotency-Key: <a UUID>` (or `idempotency_key` in
-the body) on bookings, contacts and orders. `GET /key` answers `{"key": "valid"}` for a good key.
-
-## Other languages
-
-No package for your language? The packages are thin: any HTTP client can make the same calls. Each call is
-one JSON-RPC `POST` to `https://api.perbene.ai/directory/mcp` (or `.../directory/mcp/test` for test mode):
-
-```bash
-curl https://api.perbene.ai/directory/mcp/test \
-  -H 'Content-Type: application/json' \
-  -d '{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-       "params": {"name": "business_times",
-                  "arguments": {"slug": "sandbox-hair-studio", "service_id": "sandbox-cut"}}}'
-```
-
-- **The result** is in `result.structuredContent`, the same object the packages return (the Python README's
-  "Results" lists the fields). `result.content[0].text` holds it again as JSON text, for language models.
-- **An error** comes back with HTTP 200 and `result.isError: true`. Branch on
-  `result.structuredContent.error.code` (the codes are listed in [python/README.md](python/README.md#errors));
-  `error.retry_after` is set when there is a wait.
-- **A refusal** is a normal result with `reason` and `refused`.
-- **HTTP errors:** `429` when you send too many requests (wait the `Retry-After` header's seconds) and `401` for a
-  wrong API key. A malformed request gets a JSON-RPC `error` object.
-- **Tools and their arguments:** `{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}` returns each tool with
-  its JSON Schema. The argument names are the same as in the packages.
-- **Safe retries:** send `"idempotency_key": "<a UUID>"` in the arguments of `contact_business`,
-  `book_business` and `place_order`, and the same key again when you retry (see "Retrying safely" in the
-  Python README).
-- **API key:** the header `Authorization: Bearer pbd_...`.
-- **Calls stand alone:** there's no session and no `initialize` step to send first.
+the body) on bookings, contacts and orders, and the same key again when you retry (see "Retrying safely" in the
+Python README). An API key goes in `Authorization: Bearer pbd_...`; `GET /key` answers `{"key": "valid"}` for a
+good one. `GET /tools` lists every tool with its JSON Schema, to hand to a model. Calls stand alone: no session.
 
 ## Versioning
 

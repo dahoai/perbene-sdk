@@ -1,6 +1,6 @@
 {
   "name": "perbene",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Find local service businesses, see their real free times and book them from your own app or agent.",
   "type": "module",
   "main": "./index.js",
@@ -21,7 +21,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test test/"
+    "test": "node --test test/*.test.js"
   },
   "keywords": [
     "booking",

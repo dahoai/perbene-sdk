@@ -2,6 +2,8 @@ export declare const VERSION: string;
 export declare const DEFAULT_URL: string;
 export declare const TEST_URL: string;
 export declare const TOOL_NAMES: readonly ToolName[];
+/** Each tool's REST route under baseUrl: [method, path], {slug} filled from the slug argument */
+export declare const ROUTES: Readonly<Record<ToolName, readonly ["GET" | "POST", string]>>;
 
 export type ToolName =
   | "find_businesses" | "get_business" | "ask_business" | "contact_business"
@@ -190,6 +192,7 @@ export type RefusalReason =
 /** A result, not an error: the business can't do this here. refused is words to show the person. */
 export interface Refusal { business: string; reason: RefusalReason; refused: string; page?: string; book?: string }
 
+/** "rpc_error" and kind "rpc" came from 0.2's JSON-RPC transport; 0.3 never raises them (kept so 0.2 code compiles). */
 export type ErrorCode =
   | "invalid_argument" | "business_not_found" | "service_not_found" | "rate_limited" | "unavailable"
   | "no_answer" | "invalid_code" | "unknown_tool" | "maybe_done" | "internal_error" | "idempotency_conflict"
