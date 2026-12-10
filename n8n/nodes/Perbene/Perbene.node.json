@@ -1,0 +1,14 @@
+{
+	"node": "n8n-nodes-perbene.perbene",
+	"nodeVersion": "1.0",
+	"codexVersion": "1.0",
+	"categories": ["Productivity", "Sales"],
+	"resources": {
+		"credentialDocumentation": [
+			{ "url": "https://github.com/dahoai/perbene-sdk/tree/main/n8n#credentials" }
+		],
+		"primaryDocumentation": [
+			{ "url": "https://github.com/dahoai/perbene-sdk/tree/main/n8n#readme" }
+		]
+	}
+}

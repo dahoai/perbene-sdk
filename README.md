@@ -7,6 +7,7 @@ times from its live calendar, book a time for a person, ask a business a questio
 |---|---|---|
 | Python 3.10+ | `pip install perbene` | [python/README.md](python/README.md) |
 | Node 20+ / TypeScript | `npm install perbene` | [js/README.md](js/README.md) |
+| n8n | Community node `n8n-nodes-perbene` | [n8n/README.md](n8n/README.md) |
 
 ```python
 from perbene import Perbene
@@ -59,6 +60,29 @@ curl -X POST https://api.perbene.ai/directory/keys -H 'Content-Type: application
 The key is emailed to that address, never shown in the answer. Use it with `Perbene(api_key="pbd_...")`, `new Perbene({ apiKey: "pbd_..." })` or the
 `PERBENE_API_KEY` environment variable. Keep it on your server. Lost or leaked: reply to the email and it is
 revoked.
+
+## REST API
+
+The same tools as plain REST, for any HTTP client (the n8n node uses it). Base `https://api.perbene.ai/directory/v1`,
+or `.../directory/v1/test` for test mode; the same key header, limits and results.
+
+| Tool | Request |
+|---|---|
+| `find_businesses` | `GET /businesses?address=Toronto&type=plumber&sort=soonest` |
+| `get_business` | `GET /businesses/{slug}` |
+| `ask_business` | `POST /businesses/{slug}/ask` `{"question": "..."}` |
+| `contact_business` | `POST /businesses/{slug}/contact` `{"message", "name", "phone", "code"?}` |
+| `business_times` | `GET /businesses/{slug}/times?service_id=...&day=YYYY-MM-DD` |
+| `book_business` | `POST /businesses/{slug}/bookings` `{"service_id", "start", "name", "phone"}` |
+| `quote_order` | `POST /businesses/{slug}/quotes` `{"items": [{"title", "quantity"}], "delivery"?}` |
+| `place_order` | `POST /businesses/{slug}/orders` `{"items", "expected_total_minor", "contact"}` |
+
+The body takes the tool's other arguments by the same names. A result is the tool's JSON (a refusal is a
+normal result with `reason`). An error is `{"error": {"code", "message"}}` with a status: 400 `invalid_argument`
+or `invalid_code`, 401 `invalid_api_key`, 404 `business_not_found` or `service_not_found`, 409
+`idempotency_conflict` or `in_progress`, 429 `rate_limited` (with `Retry-After`), 500 `maybe_done` or
+`internal_error`, 503 `unavailable`, 504 `no_answer`. Send `Idempotency-Key: <a UUID>` (or `idempotency_key` in
+the body) on bookings, contacts and orders. `GET /key` answers `{"key": "valid"}` for a good key.
 
 ## Other languages
 
