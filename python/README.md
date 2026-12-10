@@ -48,7 +48,7 @@ tests.
 | `sandbox-bakery` | Sells `Sourdough loaf` ($8.00) and `Croissant` ($3.50), 13% tax, $5.00 to ship. |
 | `sandbox-plumbing` | Listed but not on Perbene: refusals, and answers from its website. |
 | Any address | All three. An address with `nowhere` in it is not found. |
-| Times | 10:00, 13:00 and 15:30 every day from tomorrow, `America/Toronto`. |
+| Times | 10:00, 13:00 and 15:30 every day but Sunday, `America/Toronto`. |
 | `contact_business` code | `123456`. Any other code is `invalid_code`. |
 | Phone `+15550100001` | Refusal `time_taken` |
 | Phone `+15550100002` | Refusal `visit_limit` |

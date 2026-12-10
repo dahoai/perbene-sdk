@@ -34,7 +34,7 @@ tests.
 | `sandbox-bakery` | Sells `Sourdough loaf` ($8.00) and `Croissant` ($3.50), 13% tax, $5.00 to ship. |
 | `sandbox-plumbing` | Listed but not on Perbene: refusals, and answers from its website. |
 | Any address | All three. An address with `nowhere` in it is not found. |
-| Times | 10:00, 13:00 and 15:30 every day from tomorrow, `America/Toronto`. |
+| Times | 10:00, 13:00 and 15:30 every day but Sunday, `America/Toronto`. |
 | `contact_business` code | `123456`. Any other code is `invalid_code`. |
 | Phone `+15550100001` | Refusal `time_taken` |
 | Phone `+15550100002` | Refusal `visit_limit` |
@@ -59,6 +59,35 @@ curl -X POST https://api.perbene.ai/directory/keys -H 'Content-Type: application
 The key is emailed to that address, never shown in the answer. Use it with `Perbene(api_key="pbd_...")`, `new Perbene({ apiKey: "pbd_..." })` or the
 `PERBENE_API_KEY` environment variable. Keep it on your server. Lost or leaked: reply to the email and it is
 revoked.
+
+## Other languages
+
+No package for your language? The packages are thin: any HTTP client can make the same calls. Each call is
+one JSON-RPC `POST` to `https://api.perbene.ai/directory/mcp` (or `.../directory/mcp/test` for test mode):
+
+```bash
+curl https://api.perbene.ai/directory/mcp/test \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+       "params": {"name": "business_times",
+                  "arguments": {"slug": "sandbox-hair-studio", "service_id": "sandbox-cut"}}}'
+```
+
+- **The result** is in `result.structuredContent`, the same object the packages return (the Python README's
+  "Results" lists the fields). `result.content[0].text` holds it again as JSON text, for language models.
+- **An error** comes back with HTTP 200 and `result.isError: true`. Branch on
+  `result.structuredContent.error.code` (the codes are listed in [python/README.md](python/README.md#errors));
+  `error.retry_after` is set when there is a wait.
+- **A refusal** is a normal result with `reason` and `refused`.
+- **HTTP errors:** `429` when you send too many requests (wait the `Retry-After` header's seconds) and `401` for a
+  wrong API key. A malformed request gets a JSON-RPC `error` object.
+- **Tools and their arguments:** `{"jsonrpc": "2.0", "id": 1, "method": "tools/list"}` returns each tool with
+  its JSON Schema. The argument names are the same as in the packages.
+- **Safe retries:** send `"idempotency_key": "<a UUID>"` in the arguments of `contact_business`,
+  `book_business` and `place_order`, and the same key again when you retry (see "Retrying safely" in the
+  Python README).
+- **API key:** the header `Authorization: Bearer pbd_...`.
+- **Calls stand alone:** there's no session and no `initialize` step to send first.
 
 ## Versioning
 
