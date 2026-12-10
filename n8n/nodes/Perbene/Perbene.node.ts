@@ -11,7 +11,7 @@ import type {
 } from 'n8n-workflow';
 import { NodeApiError, NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.1.1';
 const LIVE_URL = 'https://api.perbene.ai/directory/v1';
 const TEST_URL = 'https://api.perbene.ai/directory/v1/test';
 

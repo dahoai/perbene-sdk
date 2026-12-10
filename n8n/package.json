@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-perbene",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Find local service businesses, ask them a question, see their real free times and book them from n8n workflows and AI agents.",
   "license": "MIT",
   "homepage": "https://github.com/dahoai/perbene-sdk/tree/main/n8n#readme",

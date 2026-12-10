@@ -1,0 +1,35 @@
+# Publishes n8n-nodes-perbene (n8n/) to npm with a provenance statement, which n8n requires to verify a community
+# node. Runs only on a tag n8n-v<version>, pushed by Perbene's publish script once the code is tested; it runs no
+# test suite of its own beyond n8n's linter and the node's unit tests. npm trusts this workflow by OIDC (npm trust),
+# so the repository holds no npm token.
+name: Publish n8n node
+
+on:
+  push:
+    tags: ['n8n-v*']
+
+permissions:
+  contents: read
+  id-token: write # npm trusted publishing and provenance
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: n8n
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - run: npm install -g npm@11.19.0 # trusted publishing needs npm 11.5.1 or later
+      - name: The tag names the package's version
+        run: test "n8n-v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+      - run: npm ci
+      - run: npx n8n-node lint
+      - run: npm test
+      - run: npm publish --provenance --access public
+        env:
+          RELEASE_MODE: '1' # n8n-node's prepublish check: publishing goes through this workflow
