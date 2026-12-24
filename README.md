@@ -8,6 +8,7 @@ times from its live calendar, book a time for a person, ask a business a questio
 | Python 3.10+ | `pip install perbene` | [python/README.md](python/README.md) |
 | Node 20+ / TypeScript | `npm install perbene` | [js/README.md](js/README.md) |
 | n8n | Community node `n8n-nodes-perbene` | [n8n/README.md](n8n/README.md) |
+| Agent skill | `npx skills add dahoai/perbene-sdk` | [skills/perbene/SKILL.md](skills/perbene/SKILL.md) |
 
 ```python
 from perbene import Perbene
