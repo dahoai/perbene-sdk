@@ -49,6 +49,9 @@ Base: `https://api.perbene.ai/directory/v1`. Send JSON bodies with `Content-Type
 5. Tell them what the result's `next` says. The visit is **held, not confirmed**, until they reply YES to
    the text (about 30 minutes), send the WhatsApp message in `confirm_on_whatsapp`, or pay `pay_deposit`.
 
+Most listings were made from public sources and have no `book` link: their owner has not joined yet. Give the
+person the listed phone or website, and don't promise a time.
+
 ## Other requests
 
 - **A question** ("do you take a single condo?"): `ask_business`. It only answers; the business is not asked
@@ -68,6 +71,15 @@ Base: `https://api.perbene.ai/directory/v1`. Send JSON bodies with `Content-Type
 - Send an `Idempotency-Key: <UUID>` header (`idempotency_key` in MCP) with every booking, contact and order.
   After a timeout or `maybe_done`, retry with the same key so nothing happens twice.
 - On `rate_limited`, wait the `Retry-After` seconds.
+
+## If the person owns a business
+
+- Being listed is free. To take over an existing page, open it (`https://perbene.ai/b/{slug}`) and use its
+  claim link: a code goes to the phone or email the business publishes. To add a new business, sign up at
+  https://app.perbene.ai/register.
+- Taking bookings here: the first 3 are free, then 8 USD each with no monthly fee. No placement is sold.
+- Having Perbene answer calls and messages and book customers is a plan. Current prices, and the founding offer
+  while it lasts: https://perbene.ai/pricing
 
 ## Try it safely
 
